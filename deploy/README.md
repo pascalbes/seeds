@@ -19,6 +19,8 @@ A release does not update these files. When `docker-compose.yml` or `nginx.conf`
 
 Only the SEEDS container is replaced. The new version is downloaded before the running one is stopped, and the previous version is put back if the new one does not become healthy.
 
+The public page states the version it was built from, and the deployment fails if it is not the expected one. To check by hand, open the page source and look for `<meta name="version" content="v2.0.23" />`. The admin page has the same tag.
+
 ## Go back to an older version
 
 **Actions** > **Production deployment** > **Run workflow**, enter the version (for example `v2.0.22`), then approve.
