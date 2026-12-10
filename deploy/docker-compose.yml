@@ -1,0 +1,138 @@
+# SEEDS production stack, installed on the server as /seeds/docker-compose.yml.
+# Secrets and the deployed version are read from /seeds/.env (see .env.example).
+# Images are pinned on purpose: a release must only change SEEDS.
+# Upgrade the others one at a time, after a backup.
+services:
+  seeds_proxy:
+    image: nginx@sha256:f9ea18bfa4fad859e1ed38259d711da7ccad2c3516e875cec3351a57c859f571
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certbot/conf:/etc/letsencrypt
+      - ./nginx/certbot/www:/var/www/certbot
+    ports:
+      - 80:80
+      - 443:443
+    links:
+      - seeds
+    command: "/bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & nginx -g \"daemon off;\"'"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 1m30s
+      timeout: 10s
+      retries: 3
+    labels:
+      autoheal: true
+
+  seeds_certbot:
+    image: certbot/certbot@sha256:f70ad0adbb7e117f0fe42a63c553f28ea451edabc0148757b6efcd9735acaa20
+    restart: unless-stopped
+    volumes:
+      - ./nginx/certbot/conf:/etc/letsencrypt
+      - ./nginx/certbot/www:/var/www/certbot
+      - ./nginx/certbot/logs:/var/log/letsencrypt
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+
+  seeds:
+    image: ghcr.io/pascalbes/seeds:${SEEDS_VERSION:?}
+    volumes:
+      - ./spreadsheets:/app/spreadsheets
+    environment:
+      - PORT=3000
+      - MONGO_URL=${MONGO_URL:?}
+      - PASSWORD_SALT_ROUND=10
+      - JWT_SECRET=${JWT_SECRET:?}
+      - JWT_EXPIRY=60 * 15
+      - REFRESH_TOKEN_SECRET=${REFRESH_TOKEN_SECRET:?}
+      - REFRESH_TOKEN_EXPIRY=60 * 60 * 24 * 30
+      - COOKIE_SECRET=${COOKIE_SECRET:?}
+      - RESET_PASSWORD_TOKEN_SECRET=${RESET_PASSWORD_TOKEN_SECRET:?}
+      - RESET_PASSWORD_TOKEN_EXPIRY=60 * 60 * 24 * 30
+      - INVITATION_TOKEN_EXPIRY=60 * 60 * 24 * 7
+      - WHITELISTED_DOMAINS=https://seeds.arviva.org
+      - DOCBUILDER_SPREADSHEET_FOLDER=/app/spreadsheets
+      - DOCUMENTSERVER_API_URL=http://seeds:3000/admin/api
+      - MAIL_URL=${MAIL_URL:?}
+      - MAIL_FROM=no-reply@arviva.org
+      - MAIL_TO=seeds@arviva.org
+      - FRONTEND_URL=https://seeds.arviva.org
+      - PROXY_DOCUMENT_SERVER_URL=http://seeds_documentserver
+      - PROXY_HOSTNAME=seeds.arviva.org
+      - INFOMANIAK_NEWSLETTER_API_URL=https://newsletter.infomaniak.com/api/v1/public
+      - INFOMANIAK_NEWSLETTER_API_KEY=${INFOMANIAK_NEWSLETTER_API_KEY:?}
+      - INFOMANIAK_NEWSLETTER_API_SECRET=${INFOMANIAK_NEWSLETTER_API_SECRET:?}
+      - INFOMANIAK_NEWSLETTER_MAILING_LIST_ID=${INFOMANIAK_NEWSLETTER_MAILING_LIST_ID:?}
+      - REDIS_URL=redis://seeds_redis:6379
+      - FRONT_API_URL=https://seeds.arviva.org/api
+      - FRONT_FRONT_URL=https://seeds.arviva.org
+      - ADMIN_AUTH_API_URL=https://seeds.arviva.org/api/authentication
+      - ADMIN_API_URL=https://seeds.arviva.org/admin/api
+      - ADMIN_FRONT_URL=https://seeds.arviva.org
+      - ADMIN_DOCUMENTSERVER_URL=https://seeds.arviva.org/docs
+    links:
+      - seeds_mongo
+      - seeds_redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 1m30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    labels:
+      autoheal: true
+
+
+  seeds_mongo:
+    image: mongo@sha256:f5c6240ae8fccc21cf75acc6462929b3394a7a5a7abd934b6b0e7ada5eb5fe95 # 9.0.2
+    command: mongod --storageEngine=wiredTiger
+    volumes:
+      - ./mongo:/data/db
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_INITDB_ROOT_USERNAME:?}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_INITDB_ROOT_PASSWORD:?}
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh mongodb://$${MONGO_INITDB_ROOT_USERNAME}:$${MONGO_INITDB_ROOT_PASSWORD}@localhost:27017/admin --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    labels:
+      autoheal: true
+
+  seeds_documentserver:
+    image: onlyoffice/documentserver@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
+    environment:
+      - JWT_ENABLED=true
+      - JWT_SECRET=${JWT_SECRET:?}
+      - GENERATE_FONTS=true
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 1m30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    labels:
+      autoheal: true
+
+  seeds_redis:
+    image: redis@sha256:2c2dff791878316e3b083188be0d578423b24813cdda5de0e80ea4f7b3e6bfd6
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1m30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    labels:
+      autoheal: true
+
+  seeds_autoheal:
+    image: willfarrell/autoheal@sha256:da9e926d48f32021c94c2afd9a993f41da76446dc4a5288a9a4c8a69f8d49586
+    network_mode: none
+    restart: always
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+    deploy:
+      replicas: 1

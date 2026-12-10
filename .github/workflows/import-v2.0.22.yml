@@ -1,0 +1,24 @@
+name: Import v2.0.22 (run once)
+
+# Copies the version running in production from the former organisation's registry.
+# Delete this file once the server uses ghcr.io/pascalbes/seeds.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  packages: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy the exact image running in production
+        env:
+          TOKEN: ${{ github.token }}
+          SOURCE: ghcr.io/bleumatin-fr/seeds@sha256:06643459a499f74b463e4975c3c71d6d64411447fdf7de637a97aab35982b5c4
+        run: |
+          docker pull --quiet "$SOURCE"
+          docker tag "$SOURCE" ghcr.io/pascalbes/seeds:v2.0.22
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push --quiet ghcr.io/pascalbes/seeds:v2.0.22
