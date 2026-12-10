@@ -160,7 +160,7 @@ router.post('/recover', async (request, response) => {
     ...recoverMail(token),
   });
 
-  response.send({ success: true, user });
+  response.send({ success: true });
 
   return;
 });
@@ -199,7 +199,7 @@ router.post('/reset-password', async (request, response) => {
 
     await user.save();
 
-    response.send({ success: true, user });
+    response.send({ success: true });
   } catch (error) {
     if (error instanceof TokenExpiredError) {
       throw new HttpError(401, 'Token expired');
