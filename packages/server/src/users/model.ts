@@ -144,11 +144,12 @@ userSchema.pre('deleteOne', function (next) {
   next();
 });
 
-// remove hash in serialization to make sure it's not sent by API
+// remove secrets in serialization to make sure they are not sent by API
 userSchema.set('toJSON', {
   transform: function (doc, ret, options) {
     delete ret.hash;
     delete ret.salt;
+    delete ret.resetPasswordToken;
     return ret;
   },
 });
