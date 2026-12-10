@@ -46,4 +46,4 @@ yarn run migration:up
 
 ## Deploy
 
-Through github actions
+See [deploy/README.md](./deploy/README.md).

@@ -1,8 +1,6 @@
 name: Production health checks
 
-# Targets the production app currently deployed from e0c5012 (v2.0.20).
-# Selectors in healthcheck.production.spec.ts must match that UI (no data-testid).
-# Update the production spec when production is redeployed to a newer commit.
+# Selectors in healthcheck.production.spec.ts must match the version deployed in production.
 
 on:
   workflow_dispatch:
@@ -22,7 +20,7 @@ jobs:
   healthcheck:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Force failure (notification test)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_notifications }}
         run: exit 1
@@ -39,18 +37,18 @@ jobs:
         run: yarn workspace ops test tests/healthcheck.production.spec.ts
         env:
           URL: https://seeds.arviva.org
-          EMAIL: prod@bleumatin.fr
+          EMAIL: ${{ vars.HEALTH_CHECK_EMAIL || 'prod@bleumatin.fr' }}
           PASSWORD: ${{ secrets.PRODUCTION_HEALTH_CHECK_PASSWORD }}
       - name: Failure notification
         if: ${{ failure() && (github.event_name == 'schedule' || inputs.notify_on_failure) }}
-        uses: Ilshidur/action-discord@master
+        uses: Ilshidur/action-discord@d2594079a10f1d6739ee50a2471f0ca57418b554 # master, 2026-12-10
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_MONITORING_WEBHOOK }}
         with:
           args: 'The Health Check has failed for SEEDS Production'
       - name: Framateam failure notification
         if: ${{ failure() && (github.event_name == 'schedule' || inputs.notify_on_failure) }}
-        uses: mattermost/action-mattermost-notify@master
+        uses: mattermost/action-mattermost-notify@ae31bb6f9e26a54336e79696f108a2c91cf55b4e # master, 2026-12-10
         with:
           MATTERMOST_WEBHOOK_URL: ${{ secrets.FRAMATEAM_MONITORING_WEBHOOK }}
           TEXT: |
@@ -58,7 +56,7 @@ jobs:
             [View workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Email failure notification
         if: ${{ failure() && (github.event_name == 'schedule' || inputs.notify_on_failure) }}
-        uses: dawidd6/action-send-mail@v17
+        uses: dawidd6/action-send-mail@42942bc2f8fba4e611b459a018967a6a7c78c68c # v17
         with:
           server_address: mail.infomaniak.ch
           server_port: 465

@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Backup
-      uses: appleboy/ssh-action@master
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
       with:
         host: ${{ secrets.PRODUCTION_SERVER_HOST }}
         username: ${{ secrets.PRODUCTION_SERVER_USERNAME }}
@@ -24,12 +24,11 @@ jobs:
 
           mkdir -p "./backups/$datetime"
 
+          # Written straight to the data disk: a copy inside the container would fill the system disk
           docker compose \
-            exec seeds_mongo \
-            mongodump "${{ secrets.PRODUCTION_MONGODB_URI }}" --archive=/db.mongodump
-
-          docker compose \
-            cp seeds_mongo:/db.mongodump "./backups/$datetime/"
+            exec -T seeds_mongo \
+            mongodump "${{ secrets.PRODUCTION_MONGODB_URI }}" --archive \
+            > "./backups/$datetime/db.mongodump"
 
           tar -czf "./backups/$datetime/spreadsheets.tar.gz" spreadsheets
 
@@ -45,7 +44,7 @@ jobs:
             "seeds:default/production"
     - name: Failure notification
       if: ${{ failure() }}
-      uses: Ilshidur/action-discord@master
+      uses: Ilshidur/action-discord@d2594079a10f1d6739ee50a2471f0ca57418b554 # master, 2026-12-10
       env:
         DISCORD_WEBHOOK: ${{ secrets.PRODUCTION_DISCORD_MONITORING_WEBHOOK }}
       with:
