@@ -10,6 +10,9 @@ RUN yarn clean
 RUN yarn global add node-gyp@10.2.0
 RUN yarn install --frozen-lockfile
 ENV NODE_ENV=production
+# Shown in the "version" meta tag of the client and admin pages
+ARG VERSION=dev
+ENV VITE_APP_VERSION=$VERSION
 RUN yarn build
 
 # FROM node:18.18.2-alpine
