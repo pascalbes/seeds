@@ -1,6 +1,7 @@
 #!/bin/bash
 
-domains=(seeds.arviva.org)
+# On staging: SEEDS_DOMAIN=staging.seeds.arviva.org
+domains=("${SEEDS_DOMAIN:-seeds.arviva.org}")
 rsa_key_size=4096
 data_path="./nginx/certbot"
 email="${LETSENCRYPT_EMAIL:?Set LETSENCRYPT_EMAIL to your email address first}"

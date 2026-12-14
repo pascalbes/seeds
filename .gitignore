@@ -1,3 +1,5 @@
 dist
 node_modules
 exports
+# Private notes: never on GitHub (see CLAUDE.md)
+private/

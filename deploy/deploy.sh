@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs one SEEDS version on the production server.
-# Run on the server by .github/workflows/production.yml: bash -s -- v2.0.23
+# Installs one SEEDS version on the production or the staging server.
+# Run on the server by .github/workflows/production.yml (bash -s -- v2.0.23)
+# and by .github/workflows/staging.yml (bash -s -- main-89fc850).
 #
 # - downloads the new version before touching the running one
 # - only replaces the SEEDS container
@@ -11,8 +12,9 @@ IMAGE=ghcr.io/pascalbes/seeds
 MIN_FREE_MB=3500
 
 version="${1:-}"
-if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Expected a version such as v2.0.23, got '$version'" >&2
+# A release (v2.0.23) or a commit of main (main-89fc850)
+if [[ ! "$version" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|main-[0-9a-f]{7})$ ]]; then
+  echo "Expected a version such as v2.0.23 or main-89fc850, got '$version'" >&2
   exit 1
 fi
 
