@@ -18,8 +18,15 @@ fi
 if [ ! -e "$data_path/conf/options-ssl-nginx.conf" ] || [ ! -e "$data_path/conf/ssl-dhparams.pem" ]; then
   echo "### Downloading recommended TLS parameters ..."
   mkdir -p "$data_path/conf"
-  curl -s https://raw.githubusercontent.com/certbot/certbot/master/certbot-nginx/certbot_nginx/_internal/tls_configs/options-ssl-nginx.conf > "$data_path/conf/options-ssl-nginx.conf"
-  curl -s https://raw.githubusercontent.com/certbot/certbot/master/certbot/certbot/ssl-dhparams.pem > "$data_path/conf/ssl-dhparams.pem"
+  # Taken from a certbot release: these files move between versions of its repository.
+  # --fail stops on a missing file instead of saving the error page in its place.
+  certbot_files=https://raw.githubusercontent.com/certbot/certbot/v5.11.0/certbot/src/certbot
+  if ! curl --fail --silent --show-error "$certbot_files/_internal/plugins/nginx/tls_configs/options-ssl-nginx.conf" > "$data_path/conf/options-ssl-nginx.conf" ||
+     ! curl --fail --silent --show-error "$certbot_files/ssl-dhparams.pem" > "$data_path/conf/ssl-dhparams.pem"; then
+    rm -f "$data_path/conf/options-ssl-nginx.conf" "$data_path/conf/ssl-dhparams.pem"
+    echo "Could not download the TLS parameters. Nothing else was changed." >&2
+    exit 1
+  fi
   echo
 fi
 
