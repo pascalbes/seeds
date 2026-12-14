@@ -1,35 +1,109 @@
 name: Staging deployment
 
-# Suspended until a replacement staging deployment is put in place.
-# Pushes to main do not build an image or restart the staging stack.
+# Each push to main builds that commit (main-89fc850) and installs it on the
+# staging server with the same script as production, deploy/deploy.sh.
+
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# One job on the staging server at a time, deployments and data refreshes alike
+concurrency:
+  group: staging-server
+  cancel-in-progress: false
+
 jobs:
-  deployment:
-    if: false
+  build:
+    if: vars.STAGING_URL != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      IMAGE: ghcr.io/pascalbes/seeds
     steps:
-
-      - uses: actions/checkout@v2
-
-      - name: Logging in to Container Registry
-        uses: docker/login-action@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          registry: ${{ secrets.PRIVATE_REGISTRY_URL }}
-          username: ${{ secrets.PRIVATE_REGISTRY_USERNAME }}
-          password: ${{ secrets.PRIVATE_REGISTRY_PASSWORD }}
+          persist-credentials: false
 
-      - name: Building
-        run: docker build --no-cache --tag ${{ secrets.PRIVATE_REGISTRY_URL }}/arviva/seeds:latest --tag ${{ secrets.PRIVATE_REGISTRY_URL }}/arviva/seeds:${GITHUB_SHA} .
+      - name: Version
+        id: version
+        run: echo "version=main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Deploying
-        run: docker push --all-tags ${{ secrets.PRIVATE_REGISTRY_URL }}/arviva/seeds
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker build \
+            --build-arg "VERSION=$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:$VERSION" .
 
-      - name: Restarting
-        uses: appleboy/ssh-action@v1.0.3
+      - name: Store in GitHub Container Registry
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push --quiet "$IMAGE:$VERSION"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          host: ${{ secrets.STAGING_SERVER_HOST }}
-          username: ${{ secrets.STAGING_SERVER_USERNAME }}
-          key: ${{ secrets.STAGING_SERVER_KEY }}
-          script: sudo bash -c "cd /home/debian/portainer/data/compose/6/ && docker compose -p arviva-seeds down && docker compose -p arviva-seeds pull && docker compose -p arviva-seeds up -d"
+          persist-credentials: false
+
+      - name: Install on the server
+        env:
+          SSH_HOST: ${{ secrets.STAGING_SERVER_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SERVER_USERNAME }}
+          SSH_KEY: ${{ secrets.STAGING_SERVER_KEY }}
+        run: |
+          if [[ ! "$VERSION" =~ ^main-[0-9a-f]{7}$ ]]; then
+            echo "Invalid version"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/staging_key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$key")
+          ssh -i "$key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=deploy/known_hosts \
+            -o HostKeyAlias=staging.seeds.arviva.org \
+            -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ServerAliveInterval=30 \
+            "$SSH_USER@$SSH_HOST" "bash -s -- $VERSION" < deploy/deploy.sh
+
+      - name: Check the public site
+        env:
+          URL: ${{ vars.STAGING_URL }}
+        run: |
+          for attempt in {1..10}; do
+            if page=$(curl --fail --silent --show-error --max-time 20 "$URL"); then
+              live=$(sed -n 's/.*<meta name="version" content="\([^"]*\)".*/\1/p' <<< "$page")
+              echo "Version served: ${live:-no version tag}"
+              if [[ "$live" == "$VERSION" ]]; then exit 0; fi
+            fi
+            sleep 6
+          done
+          echo "The staging site does not serve $VERSION"
+          exit 1

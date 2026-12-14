@@ -11,6 +11,8 @@ Production runs on one server, in `/seeds`, with Docker Compose.
 
 A release does not update these files. When `docker-compose.yml` or `nginx.conf` changes here, copy it to the server by hand.
 
+The staging server runs the same stack with the production data, and receives every commit of `main`: see [staging/README.md](./staging/README.md).
+
 ## Release a version
 
 1. On GitHub: **Releases** > **Draft a new release**, create a tag such as `v2.0.23`, publish.

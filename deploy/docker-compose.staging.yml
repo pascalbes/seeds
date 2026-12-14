@@ -1,0 +1,32 @@
+# What the staging server changes in docker-compose.yml.
+# Installed as /seeds/docker-compose.staging.yml on the staging server only;
+# /seeds/.env sets COMPOSE_FILE=docker-compose.yml:docker-compose.staging.yml
+# so that every "docker compose" command reads both files.
+#
+# Staging holds a copy of the production data, so:
+# - emails are caught by the MailDev built into SEEDS, never sent to the
+#   people in the data: read them at https://staging.seeds.arviva.org/mail/
+# - the Infomaniak newsletter is off.
+services:
+  seeds_proxy:
+    volumes:
+      - ./nginx/nginx.staging.conf:/etc/nginx/nginx.conf:ro
+
+  seeds:
+    environment:
+      - WHITELISTED_DOMAINS=https://staging.seeds.arviva.org
+      - FRONTEND_URL=https://staging.seeds.arviva.org
+      - PROXY_HOSTNAME=staging.seeds.arviva.org
+      - FRONT_API_URL=https://staging.seeds.arviva.org/api
+      - FRONT_FRONT_URL=https://staging.seeds.arviva.org
+      - ADMIN_AUTH_API_URL=https://staging.seeds.arviva.org/api/authentication
+      - ADMIN_API_URL=https://staging.seeds.arviva.org/admin/api
+      - ADMIN_FRONT_URL=https://staging.seeds.arviva.org
+      - ADMIN_DOCUMENTSERVER_URL=https://staging.seeds.arviva.org/docs
+      # An empty URL turns the newsletter off (packages/server/src/users/newsletter.ts)
+      - INFOMANIAK_NEWSLETTER_API_URL=
+      # Emails go to the MailDev inside SEEDS (packages/server/src/app.ts),
+      # whatever MAIL_URL says in .env
+      - MAILDEV_ENABLED=true
+      - MAIL_URL=smtp://localhost:1025
+
